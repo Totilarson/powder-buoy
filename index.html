@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Powder Buoy - Toti Larson</title>
+<meta name="description" content="A test of a ski legend: when a NOAA buoy near Hawaii pops, does Alta, Utah get a powder day about two weeks later?">
+<link rel="icon" href="data:,">
+<style>
+body { margin: 0; background: #fff; color: #191919; font: 16px/1.5 Helvetica, Arial, sans-serif; }
+main { max-width: 940px; margin: 0 auto; padding: 24px 16px 48px; box-sizing: border-box; }
+h1 { font-size: 28px; margin: 12px 0 8px; }
+h2 { font-size: 20px; margin: 36px 0 8px; }
+p, ul { margin: 0 0 12px; max-width: 720px; }
+ul { padding-left: 22px; }
+a { color: #0a4f9c; }
+label { font-weight: bold; }
+select { font: inherit; padding: 4px; }
+input[type=range] { display: block; width: 100%; height: 32px; margin: 0; accent-color: #0a4f9c; }
+svg { display: block; width: 100%; touch-action: pan-y; }
+svg text { font: 12px Helvetica, Arial, sans-serif; fill: #666; }
+svg .title { fill: #191919; font-size: 14px; }
+.reading { min-height: 3em; margin: 8px 0 0; font-size: 14px; color: #555; }
+.note { font-size: 14px; color: #555; }
+.wide { overflow-x: auto; }
+[hidden] { display: none; }
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+caption { text-align: left; font-size: 14px; color: #555; padding-bottom: 6px; }
+th, td { text-align: left; padding: 5px 18px 5px 0; border-bottom: 1px solid #ddd; vertical-align: top; }
+td:first-child { white-space: nowrap; }
+@media (max-width: 500px) { th, td { padding-right: 10px; font-size: 14px; } }
+</style>
+</head>
+<body>
+<main>
+<a href="https://totilarson.github.io/">Toti Larson</a>
+<h1>Powder Buoy</h1>
+<p>The legend: when a NOAA buoy near Hawaii "pops", Alta, Utah gets a powder day about two weeks later. That gives you two weeks to line up your powder flu.</p>
+<p>The legend belongs to Mike Ruzek's <a href="https://powderbuoy.com/">Powder Buoy</a>. This page is my own test of it and is not connected to that site.</p>
+<noscript><p>The charts and table on this page need JavaScript.</p></noscript>
+<p id="answer"></p>
+<p>I worked it out in Python with public NOAA data. The <a href="https://github.com/totilarson/powder-buoy/blob/main/PowderBuoy.ipynb">notebook</a> goes through it step by step, and the code and data are there to use.</p>
+
+<h2 id="nowTitle"></h2>
+<p id="nowText"></p>
+<div class="wide" id="nowTable"><table>
+<thead><tr><th scope="col">Pop</th><th scope="col">Highest wave</th><th scope="col">Window</th><th scope="col">Powder cycle?</th></tr></thead>
+<tbody id="nowPops"></tbody>
+</table></div>
+<p class="note" id="nowNote"></p>
+
+<h2>Waves and snow</h2>
+<p><label for="season">Season</label> <select id="season"></select></p>
+<p class="reading" id="reading" aria-live="off"></p>
+<div id="chart"></div>
+<p class="note">Filled circle: a powder cycle started 10 to 18 days after the pop. Open circle: none did. Gray circle: not known yet. Black snow days are part of a powder cycle.</p>
+
+<h2>Shift the buoy</h2>
+<p>Move the slider to slide the wave record later in time, in the chart above and in the count below. The count uses the four finished seasons. A pop counts if a powder cycle starts within 4 days of its shifted date, so 14 days is the legend's 10 to 18 day window.</p>
+<label for="lag">Shift: <span id="lagText"></span></label>
+<input type="range" id="lag" min="0" max="30" value="0">
+<p id="lagResult" aria-live="polite"></p>
+<div id="lagChart"></div>
+
+<h2>Every pop in the four seasons</h2>
+<div class="wide"><table>
+<caption id="popCaption"></caption>
+<thead><tr><th scope="col">Pop</th><th scope="col">Highest wave</th><th scope="col">Cycle in the window?</th><th scope="col">Cycles in the next 30 days started on day</th></tr></thead>
+<tbody id="pops"></tbody>
+</table></div>
+
+<h2>Booking a five-day trip</h2>
+<p id="tripText"></p>
+<div class="wide"><table>
+<thead><tr><th scope="col">Trip, days after the pop</th><th scope="col">Pops with a cycle starting during the trip</th></tr></thead>
+<tbody id="trips"></tbody>
+</table></div>
+
+<p>A pop is an early hint, not a forecast. Closer to the trip, the <a href="https://powderbuoy.com/dashboard/">Powder Buoy dashboard</a> shows 7-day snow forecast plumes from the University of Utah, including Little Cottonwood, where Alta is.</p>
+
+<h2>How it was done</h2>
+<ul>
+<li>Buoy pop: raw wave height of 20 ft or more, daily maximum, at NOAA 51000 or 51001. Pop days within 3 days of each other count as one pop, dated to the first day.</li>
+<li>Powder cycle: any 3 consecutive days totaling 12 inches or more at Alta. Overlapping ones merge into one.</li>
+<li>Season: November 25 to April 20, for four seasons, 2022-23 to 2025-26.</li>
+<li>Window: the cycle starts 10 to 18 days after the pop.</li>
+<li>Random-day rate: the share of all 9-day periods inside a season in which a cycle starts.</li>
+</ul>
+
+<h2>Reasons to be careful</h2>
+<ul id="caveats"></ul>
+
+<h2>Data and code</h2>
+<p>Wave heights are from the <a href="https://www.ndbc.noaa.gov/">NOAA National Data Buoy Center</a>, stations <a href="https://www.ndbc.noaa.gov/station_page.php?station=51000">51000</a> and <a href="https://www.ndbc.noaa.gov/station_page.php?station=51001">51001</a>. Buoy days are UTC days. Snowfall is from NOAA's Global Historical Climatology Network - Daily, Version 3, station USC00420072 at Alta (<a href="https://doi.org/10.7289/V5D21VHZ">doi:10.7289/V5D21VHZ</a>). NOAA does not endorse this page.</p>
+<p>The code and daily data are <a href="https://github.com/totilarson/powder-buoy">on GitHub</a>.</p>
+<p><a href="https://totilarson.github.io/">Back to totilarson.github.io</a></p>
+</main>
+
+<script src="data/results.js"></script>
+<script src="data/current.js"></script>
+<script>
+const R = RESULTS, N = R.pops.length, DAY = 864e5;
+const $ = id => document.getElementById(id);
+const pct = x => Math.round(x * 100) + "%";
+const utc = s => Date.parse(s + "T00:00:00Z");
+const fmt = (t, o) => new Date(t).toLocaleDateString("en-US", { timeZone: "UTC", ...o });
+const longDate = s => fmt(utc(s), { month: "short", day: "numeric", year: "numeric" });
+const days = n => n + (n === 1 ? " day" : " days");
+const WAVE = "#257de0", INK = "#191919", GRAY = "#a8a8a8", GRID = "#e7e7e7";
+const line = (x1, y1, x2, y2, c, extra = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" ${extra}/>`;
+const text = (x, y, s, extra = "") => `<text x="${x}" y="${y}" ${extra}>${s}</text>`;
+
+const top5 = Math.max(...Object.values(R.trips));
+$("answer").textContent = `In four seasons the buoys popped ${N} times, and ${R.hits} of those pops (${pct(R.hits / N)}) were followed by a powder cycle at Alta in the 10 to 18 day window. Pick a random day instead and the rate is ${pct(R.base)}. That is better than chance, but with only ${N} pops, luck alone would do this well about ${pct(R.luck)} of the time.`;
+
+// This season
+const C = CURRENT, shortDate = s => fmt(utc(s), { month: "short", day: "numeric" });
+const popped = C.pops.length === 1 ? "once" : `${C.pops.length} times`;
+const verdict = p => ({ yes: `Yes, started ${p.started.map(shortDate).join(" and ")}`, no: "No",
+  wait: "Too early to say", unknown: "Unknown, snowfall data is missing" })[p.result];
+$("nowTitle").textContent = `This season, ${C.season}`;
+$("nowText").textContent = C.pops.length ? `The buoys have popped ${popped} since November 25.` : "The buoys have not popped since November 25.";
+$("nowTable").hidden = !C.pops.length;
+$("nowPops").innerHTML = C.pops.map(p => `<tr><td>${longDate(p.date)}</td><td>${p.ft.toFixed(1)} ft</td><td>${shortDate(p.from)} to ${shortDate(p.to)}</td><td>${verdict(p)}</td></tr>`).join("");
+$("nowNote").textContent = `Waves through ${C.wavesThrough ? longDate(C.wavesThrough) : "(none yet)"}. Snowfall through ${C.snowThrough ? longDate(C.snowThrough) : "(none yet)"}; NOAA posts it several days late.` +
+  (C.snowMissing.length ? ` No snowfall reading for ${C.snowMissing.map(shortDate).join(", ")}.` : "") +
+  " Recent readings can change. This season is not part of the results above until it is over.";
+
+// Waves and snow
+const SEASONS = { ...R.seasons, [C.season]: C.data };
+const POPS = [...R.pops.map(p => ({ ...p, result: p.hit ? "yes" : "no" })), ...C.pops];
+const FILL = { yes: INK, no: "#fff", wait: GRAY, unknown: GRAY };
+let lag = 0, season = C.season, geo;
+for (const name of Object.keys(SEASONS).reverse()) $("season").add(new Option(name, name));
+$("season").onchange = e => { season = e.target.value; drawChart(); };
+
+function higher(s, i) {
+  const v = [s.b51000[i], s.b51001[i]].filter(x => x != null);
+  return v.length ? Math.max(...v) : null;
+}
+
+function drawChart() {
+  const s = SEASONS[season], n = s.snow.length, t0 = utc(s.start);
+  const W = $("chart").clientWidth, L = 30, H = 430, step = (W - L - 6) / n;
+  const x = i => L + (i + .5) * step;
+  const yw = v => 190 - v / 30 * 160, ys = v => 400 - v / 35 * 160;
+  let g = "";
+  for (const v of [0, 10, 20, 30]) g += line(L, yw(v), W, yw(v), GRID) + text(L - 6, yw(v) + 4, v, 'text-anchor="end"');
+  for (const v of [0, 10, 20, 30]) g += line(L, ys(v), W, ys(v), GRID) + text(L - 6, ys(v) + 4, v, 'text-anchor="end"');
+  g += line(L, yw(20), W, yw(20), "#666", 'stroke-dasharray="4 3"');
+  g += text(0, 14, "Highest wave of the day, either buoy (ft)" + (lag ? `, ${days(lag)} later` : ""), 'class="title"');
+  g += text(0, 224, "Snowfall at Alta (in)", 'class="title"');
+  for (let i = 0; i < n; i++) {
+    const d = new Date(t0 + i * DAY);
+    if (d.getUTCDate() === 1) g += line(x(i), 400, x(i), 406, "#888") + text(x(i), 420, fmt(+d, { month: "short" }), 'text-anchor="middle"');
+  }
+  const inCycle = new Set();
+  for (const [a, b] of s.cycles) for (let t = utc(a); t <= utc(b); t += DAY) inCycle.add((t - t0) / DAY);
+  s.snow.forEach((v, i) => {
+    if (v) g += `<rect x="${x(i) - step * .4}" y="${ys(v)}" width="${step * .8}" height="${400 - ys(v)}" fill="${inCycle.has(i) ? INK : GRAY}"/>`;
+  });
+  let path = "", pen = false;
+  for (let i = 0; i + lag < n; i++) {
+    const v = higher(s, i);
+    if (v == null) { pen = false; continue; }
+    path += (pen ? "L" : "M") + x(i + lag).toFixed(1) + " " + yw(v).toFixed(1);
+    pen = true;
+  }
+  g += `<path d="${path}" fill="none" stroke="${WAVE}" stroke-width="2" stroke-linejoin="round"/>`;
+  for (const p of POPS.filter(p => p.season === season)) {
+    const i = (utc(p.date) - t0) / DAY;
+    if (i + lag < n) g += `<circle cx="${x(i + lag)}" cy="${yw(higher(s, i))}" r="5" fill="${FILL[p.result]}" stroke="${INK}" stroke-width="1.5"/>`;
+  }
+  g += `<line id="cross" y1="24" y2="400" stroke="#888" visibility="hidden"/>`;
+  $("chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Daily wave height at the buoys above daily snowfall at Alta, ${season} season">${g}</svg>`;
+  geo = { s, n, t0, x, L, step };
+  const svg = $("chart").firstChild;
+  svg.onpointermove = svg.onpointerdown = read;
+  svg.onpointerleave = clearRead;
+  clearRead();
+}
+
+function clearRead() {
+  const c = $("cross");
+  if (c) c.setAttribute("visibility", "hidden");
+  $("reading").textContent = "Point at or tap the chart to read a day.";
+}
+
+function read(e) {
+  const { s, n, t0, x, L, step } = geo;
+  const px = e.clientX - $("chart").getBoundingClientRect().left;
+  const i = Math.max(0, Math.min(n - 1, Math.floor((px - L) / step)));
+  const c = $("cross");
+  c.setAttribute("x1", x(i)); c.setAttribute("x2", x(i)); c.setAttribute("visibility", "visible");
+  const val = (v, u) => v == null ? "no data" : v + u;
+  const w = i - lag, d = k => fmt(t0 + k * DAY, { month: "short", day: "numeric", year: "numeric" });
+  const waves = w < 0 ? "" : ` Waves${lag ? " on " + d(w) : ""}: ${val(s.b51000[w], " ft")} at 51000, ${val(s.b51001[w], " ft")} at 51001.`;
+  $("reading").textContent = `${d(i)}: ${s.snow[i] == null ? "no snowfall data" : s.snow[i] + " in of snow"}.${waves}`;
+}
+
+// Shift
+function drawLag() {
+  const W = $("lagChart").clientWidth, L = 40, H = 210;
+  const x = k => L + 6 + k / 30 * (W - L - 16), y = v => 170 - v * 140;
+  let g = text(0, 14, `Share of the ${N} pops followed by a cycle`, 'class="title"');
+  for (const v of [0, .25, .5, .75, 1]) g += line(L, y(v), W, y(v), GRID) + text(L - 6, y(v) + 4, pct(v), 'text-anchor="end"');
+  for (const k of [0, 7, 14, 21, 28]) g += text(x(k), 188, k, 'text-anchor="middle"');
+  g += text((L + W) / 2, 206, "Days shifted", 'text-anchor="middle"');
+  g += line(L, y(R.base), W, y(R.base), "#666", 'stroke-dasharray="4 3"') + text(W, y(R.base) - 6 - 60, `dashed: random day, ${pct(R.base)}`, 'text-anchor="end"');
+  g += `<path d="${R.lags.map((h, k) => (k ? "L" : "M") + x(k) + " " + y(h / N)).join("")}" fill="none" stroke="${WAVE}" stroke-width="2"/>`;
+  g += `<circle cx="${x(lag)}" cy="${y(R.lags[lag] / N)}" r="6" fill="${WAVE}" stroke="#fff" stroke-width="2"/>`;
+  $("lagChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Hit rate for each shift from 0 to 30 days">${g}</svg>`;
+  $("lagText").textContent = days(lag);
+  $("lagResult").textContent = `${R.lags[lag]} of ${N} pops (${pct(R.lags[lag] / N)}) were followed by a cycle. Random day: ${pct(R.base)}.`;
+}
+$("lag").oninput = e => { lag = +e.target.value; drawChart(); drawLag(); };
+
+// Tables
+$("popCaption").textContent = `All ${N} pops, misses included. The window is days 10 to 18.`;
+$("pops").innerHTML = R.pops.map(p => `<tr><td>${longDate(p.date)}</td><td>${p.ft.toFixed(1)} ft</td><td>${p.hit ? "Yes" : "No"}</td><td>${p.after.join(", ") || "none"}</td></tr>`).join("");
+$("tripText").textContent = `The 10 to 18 day window is too long. A typical ski trip is five days. Any random five-day trip has a ${pct(R.tripBase)} chance of a powder cycle starting. The best trips after a pop did better, at ${top5} of ${N} (${pct(top5 / N)}). But that is the best of ${Object.keys(R.trips).length} choices. Random days that also get to pick their best trip do that well about ${pct(R.tripBestLuck)} of the time.`;
+$("trips").innerHTML = Object.entries(R.trips).map(([k, h]) => `<tr><td>${k} to ${+k + 4}</td><td>${h} of ${N} (${pct(h / N)})</td></tr>`).join("");
+$("caveats").innerHTML = [
+  `${N} pops is a small number. If each pop were an independent try at ${pct(R.base)}, ${R.hits} or more hits would happen by luck about ${pct(R.luck)} of the time.`,
+  `The pops are not fully independent. Some are close together and their windows overlap.`,
+  `The count depends on how nearby pop days are grouped. Grouping days within 5 days of each other, instead of 3, gives ${R.wide.hits} of ${R.wide.n} (${pct(R.wide.hits / R.wide.n)}).`,
+  `The Powder Buoy dashboard shows buoys 51000 and 51101. This test uses 51000 and 51001, so its pops may differ from theirs.`,
+  `Late pops are at a disadvantage. A cycle that starts after the season ends on April 20 does not count.`,
+  `Powder often arrives early too. A pop may just mean the Pacific is active.`,
+  (R.missing.buoy ? `The buoy record is missing ${days(R.missing.buoy)}.` : `Both buoys have readings on every day of the four seasons.`) +
+    ` Snowfall is missing for ${R.missing.snow.map(longDate).join(", ")}. It is treated as unknown, not as zero.`,
+  `Season totals from this NOAA station can be lower than the totals Alta reports.`
+].map(t => `<li>${t}</li>`).join("");
+
+// Draws once the page has a width, and again whenever the width changes
+let width = 0;
+new ResizeObserver(() => {
+  const w = $("chart").clientWidth;
+  if (w && w !== width) { width = w; drawChart(); drawLag(); }
+}).observe($("chart"));
+</script>
+</body>
+</html>
